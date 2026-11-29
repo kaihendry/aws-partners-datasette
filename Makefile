@@ -12,19 +12,20 @@ partners.json:
 
 .PHONY: publish
 publish: partners.db
+	./create-premier-table.sh
 	uv run datasette publish fly partners.db --app="aws-partners" --metadata metadata.yaml \
-	  --install datasette-block-robots --install datasette-json-html --install datasette-copyable
+	  --install datasette-block-robots --install datasette-json-html --install 'datasette-charts>=0.5a0'
 
 .PHONY: run
 run:
 	test -f partners.db || { zstd -d --keep partners/*.ndjson.zst 2>/dev/null; uv run sqlite-diffable load partners.db partners/; }
+	./create-premier-table.sh
 	uv run datasette partners.db --metadata metadata.yaml
 
 .PHONY: agent
 agent:
 	test -f partners.db || { zstd -d --keep partners/*.ndjson.zst 2>/dev/null; uv run sqlite-diffable load partners.db partners/; }
-	curl -sf "https://kaihendry.github.io/aws-partners-datasette/premier.csv" | \
-	  uv run sqlite-utils insert partners.db premier - --csv --alter --replace 2>/dev/null || true
+	./create-premier-table.sh
 	uvx --prerelease=allow --with datasette-agent --with datasette-agent-charts \
 	  datasette partners.db --metadata metadata.yaml \
 	  -s plugins.datasette-llm.default_model gpt-5.5 \
