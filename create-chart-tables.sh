@@ -56,6 +56,25 @@ FROM (
   )
 );
 
+-- Dated customer references of Premier Consulting partners (case studies have no dates).
+-- Opportunity references have no expiry, so are assumed to last a year like manual ones
+DROP TABLE IF EXISTS customer_references;
+CREATE TABLE customer_references AS
+SELECT company, record_type, customer_name, title, approval_date,
+  coalesce(expiration_date, date(approval_date, '+1 year')) AS expiration_date,
+  expiration_date IS NULL AS expiry_estimated
+FROM (
+  SELECT p.literal_name AS company,
+    json_extract(r.value, '$.record_type') AS record_type,
+    json_extract(r.value, '$.customer_name') AS customer_name,
+    json_extract(r.value, '$.title') AS title,
+    json_extract(r.value, '$.approval_date') AS approval_date,
+    json_extract(r.value, '$.expiration_date') AS expiration_date
+  FROM partners p, json_each(p.references_nested) r
+  WHERE p.current_program_status = 'Premier' AND p.customer_type = 'Consulting Partner'
+)
+WHERE approval_date IS NOT NULL;
+
 -- AI & Security competencies, specialisations and service deliveries held by Premier Consulting partners
 DROP TABLE IF EXISTS ai_security_credentials;
 CREATE TABLE ai_security_credentials AS
@@ -84,4 +103,4 @@ FROM held;
 HERE
 
 echo "Premier history: $(sqlite3 partners.db 'SELECT count(DISTINCT date) || " weeks, " || count(*) || " rows" FROM premier')"
-echo "Premier solutions: $(sqlite3 partners.db 'SELECT count(*) FROM solutions'), AI & Security credentials: $(sqlite3 partners.db 'SELECT count(*) FROM ai_security_credentials')"
+echo "Premier solutions: $(sqlite3 partners.db 'SELECT count(*) FROM solutions'), AI & Security credentials: $(sqlite3 partners.db 'SELECT count(*) FROM ai_security_credentials'), references: $(sqlite3 partners.db 'SELECT count(*) FROM customer_references')"
