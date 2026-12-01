@@ -1,6 +1,6 @@
 #!/bin/bash -e
 
-size=30
+size=10
 from=0
 tmp=$(mktemp)
 
