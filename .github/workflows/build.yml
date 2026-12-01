@@ -21,14 +21,19 @@ jobs:
         uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
       - run: uv run datasette plugins
-      - run: make partners.db
+      - name: Scrape AWS partners
+        id: scrape
+        continue-on-error: true
+        run: make partners.db
       # Archive before publishing, so a failed deploy doesn't lose a week of history
       - name: Convert to newline-delimited JSON for archiving in git
+        if: steps.scrape.outcome == 'success'
         run: |-
           rm -f partners/*.ndjson partners/*.ndjson.zst || true
           uv run sqlite-diffable dump partners.db partners --all
           zstd --rm partners/*.ndjson
       - name: Commit any changes
+        if: steps.scrape.outcome == 'success'
         run: |-
           git config user.name "Automated"
           git config user.email "actions@users.noreply.github.com"
@@ -36,7 +41,15 @@ jobs:
           timestamp=$(date -u)
           git commit -m "Latest data: ${timestamp}" || exit 0
           git push
+      # If AWS is down, still deploy code changes, with the last snapshot
+      - name: Load the last snapshot
+        if: steps.scrape.outcome == 'failure'
+        run: |-
+          echo "::warning::AWS scrape failed, deploying the last snapshot"
+          rm -f partners.db
+          zstd -d partners/*.ndjson.zst
+          uv run sqlite-diffable load partners.db partners/
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - run: make publish
+      - run: make -o partners.db publish
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
